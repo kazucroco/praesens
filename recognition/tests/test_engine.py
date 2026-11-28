@@ -253,3 +253,16 @@ def test_numpy_frames_are_used_as_is(fx):
     assert isinstance(frame, np.ndarray)
     eng.enroll("alice", [frame])
     assert eng.identify(frame)[0].status == "match"
+
+
+def test_presence_zero_drops_guest_even_if_the_clock_does_not_move(fx, monkeypatch):
+    # Windows' time.time() can return the same value for two frames in a row.
+    import praesens_face.engine as engine_mod
+    monkeypatch.setattr(engine_mod.time, "time", lambda: 1000.0)
+    eng, emb = fx
+    eng.settings.update({"presence_seconds": 0})
+    eng.enroll("alice", [emb.scene(1, [face(ALICE)])])
+    eng.process_frame(emb.scene(2, [face(ALICE)]))
+    assert eng.presence()["guest_ids"] == ["alice"]
+    eng.process_frame(emb.scene(3, []))
+    assert eng.presence()["guest_ids"] == []
