@@ -103,6 +103,10 @@ def main() -> None:
     if not impostor:
         print("WARNING: no probes/unknown photos, so FAR only counts wrong-guest matches.")
 
+    tar, far = rates(settings.match_threshold)
+    print(f"\nat the configured match_threshold {settings.match_threshold}: TAR {tar:.1%}, FAR {far:.1%} "
+          f"({len(genuine)} enrolled probes, {len(impostor)} unregistered probes)")
+
     print("\nthreshold    TAR     FAR")
     for t in np.arange(0.20, 0.71, 0.05):
         tar, far = rates(t)
