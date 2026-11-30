@@ -122,6 +122,20 @@
   .empty { color: var(--muted); padding: 30px 0; text-align: center; }
   .hidden { display: none !important; }
 
+  .log-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .log-table th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 0 8px 6px; border-bottom: 1px solid var(--border); }
+  .log-table td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .log-table tr:last-child td { border-bottom: none; }
+  .log-table .when { white-space: nowrap; color: var(--muted); }
+  .log-table .name { font-weight: 600; }
+  .log-table .gone { font-weight: 400; color: var(--muted); font-style: italic; }
+  .log-table .bio { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .log-pager { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+  .log-pager > div { display: flex; gap: 8px; }
+  @media (max-width: 520px) {
+    .log-table .bio-col { display: none; }
+  }
+
   .popups {
     position: fixed; top: 16px; right: 16px; z-index: 10;
     display: flex; flex-direction: column; gap: 10px; width: min(360px, calc(100vw - 32px));
@@ -216,6 +230,25 @@
     </div>
     <div id="guests" class="guests"></div>
     <div id="guests-empty" class="empty hidden">No guests enrolled yet.</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Activity log</h2>
+      <button type="button" class="small" id="log-refresh-btn">Refresh</button>
+    </div>
+    <table class="log-table" id="log-table">
+      <thead><tr><th>Time</th><th>Guest</th><th class="bio-col">Notes</th></tr></thead>
+      <tbody id="log-rows"></tbody>
+    </table>
+    <div id="log-empty" class="empty hidden">No arrivals logged yet.</div>
+    <div class="log-pager">
+      <span id="log-range"></span>
+      <div>
+        <button type="button" class="small" id="log-newer-btn" disabled>Newer</button>
+        <button type="button" class="small" id="log-older-btn" disabled>Older</button>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -558,6 +591,7 @@ async function refresh() {
     pill.textContent = "Recognition offline";
   }
   render();
+  await reloadLog();
 }
 
 function render() {
@@ -649,6 +683,76 @@ async function resync(g, btn) {
 
 $("search").oninput = render;
 
+// ---- Activity log ----
+// The recognition service adds an entry each time a guest is confirmed on
+// camera. Entries only hold a user ID, so names and notes come from the guest
+// list; guests who have since checked out show as "Checked out user".
+
+const LOG_PAGE = 50;
+let logOffset = 0;
+
+async function loadLog() {
+  const res = await fetch(API + "log/", {
+    method: "POST",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ offset: logOffset, limit: LOG_PAGE }),
+  });
+  if (!res.ok) throw new Error(`log returned ${res.status}`);
+  const page = Object.values(await res.json());
+  renderLog(page);
+}
+
+function renderLog(page) {
+  // Automated tests log with user_id -1; anything <= 0 isn't a real guest.
+  const entries = page
+    .filter((e) => e.user_id > 0)
+    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+  const byId = new Map(guests.map((g) => [g.id, g]));
+
+  $("log-rows").replaceChildren(...entries.map((e) => logRow(e, byId.get(e.user_id))));
+  $("log-table").classList.toggle("hidden", entries.length === 0);
+  $("log-empty").classList.toggle("hidden", entries.length > 0);
+  $("log-empty").textContent = logOffset ? "No more arrivals." : "No arrivals logged yet.";
+
+  $("log-range").textContent = logOffset || page.length === LOG_PAGE
+    ? `Page ${logOffset / LOG_PAGE + 1}` : "";
+  $("log-newer-btn").disabled = logOffset === 0;
+  $("log-older-btn").disabled = page.length < LOG_PAGE;
+}
+
+function logRow(e, g) {
+  const tr = el("tr");
+  const when = new Date(e.timestamp);
+  const td = el("td", "when", when.toLocaleString([], {
+    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  }));
+  td.title = when.toLocaleString();
+  tr.append(td);
+
+  const who = el("td");
+  who.append(g
+    ? el("span", "name", `${g.first_name} ${g.last_name} `)
+    : el("span", "gone", "Checked out user "));
+  who.append(el("span", "id", `#${e.user_id}`));
+  tr.append(who);
+
+  tr.append(el("td", "bio bio-col", g?.bio ?? ""));
+  return tr;
+}
+
+function reloadLog() {
+  return loadLog().catch((err) => {
+    $("log-rows").replaceChildren();
+    hide("log-table");
+    show("log-empty");
+    $("log-empty").textContent = "Couldn't load the activity log: " + err.message;
+  });
+}
+
+$("log-refresh-btn").onclick = reloadLog;
+$("log-newer-btn").onclick = () => { logOffset = Math.max(0, logOffset - LOG_PAGE); reloadLog(); };
+$("log-older-btn").onclick = () => { logOffset += LOG_PAGE; reloadLog(); };
+
 // ---- Helpers ----
 
 function el(tag, cls, text) {
@@ -690,7 +794,10 @@ function listenForGuests() {
 
   ws.onmessage = (e) => {
     const event = JSON.parse(e.data);
-    if (event.type === "guest_detected") showPopup(event);
+    if (event.type === "guest_detected") {
+      showPopup(event);
+      if (event.status === "match" && logOffset === 0) setTimeout(reloadLog, 1500);
+    }
     if (event.type === "presence") setPresent(event.guest_ids.map(Number));
   };
   ws.onclose = () => {

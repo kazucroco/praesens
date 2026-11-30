@@ -78,6 +78,24 @@ class ApiClient:
     def iter_guest(self, user_id: str) -> Iterator[bytes]:
         yield self.read_photo(self.user(user_id).get("image_path"))
 
+    def submit_log(self, user_id: str | int) -> dict[str, Any]:
+        """POST log/submit: add a guest's arrival to the activity log.
+
+        Returns the new event {event_id, user_id, timestamp}. Logs in again
+        and retries once if the token was rejected (e.g. the API was reset).
+        """
+        body = {"user_id": int(user_id)}
+        if not self.headers:
+            self.get_token(INTERNAL_ADMIN_UN, INTERNAL_ADMIN_PW)
+        response = requests.post(self.api_url + "log/submit", json=body,
+                                  headers=self.headers, timeout=self.timeout)
+        if response.status_code == 401:
+            self.get_token(INTERNAL_ADMIN_UN, INTERNAL_ADMIN_PW)
+            response = requests.post(self.api_url + "log/submit", json=body,
+                                     headers=self.headers, timeout=self.timeout)
+        response.raise_for_status()
+        return response.json()
+
     def get_token(self, username: str, password: str):
         payload = {"username": username, "password": password}
 
