@@ -137,6 +137,23 @@ def test_sync_one_unknown_guest(load_server):
         assert c.post("/faces/guests/404/sync", headers=AUTH).status_code == 502
 
 
+def test_arrivals_go_to_the_activity_log(load_server, fake_api):
+    from praesens_face import GuestEvent
+    server = load_server(sync_on_startup=False)
+    server.engine._emit(GuestEvent("guest_detected", "7", "match", 0.8, (0, 0, 1, 1)))
+    # A possible match only shows a popup; it isn't logged.
+    server.engine._emit(GuestEvent("guest_detected", "8", "review", 0.4, (0, 0, 1, 1)))
+    server._log_pool.shutdown(wait=True)
+    assert fake_api.state.log == [7]
+
+
+def test_activity_log_failure_does_not_raise(load_server, dead_api_url):
+    from praesens_face import GuestEvent
+    server = load_server(api_url=dead_api_url, sync_on_startup=False)
+    server.log_arrival(GuestEvent("guest_detected", "7", "match", 0.8, (0, 0, 1, 1)))
+    server._log_pool.shutdown(wait=True)  # _submit_log logged the error
+
+
 @pytest.mark.parametrize("path", ["/faces/sync", "/faces/guests/1/sync"])
 def test_sync_routes_need_a_valid_token(load_server, path):
     server = load_server(sync_on_startup=False)

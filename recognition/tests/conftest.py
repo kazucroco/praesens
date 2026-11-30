@@ -6,7 +6,7 @@ API:
 * FakeEmbedder stands in for InsightFace. A test image is a tiny PNG whose
   first pixel value selects which fake faces the embedder "detects" in it.
 * fake_api runs a small FastAPI app on a free local port that behaves like the
-  main API's /login, /validate and /users endpoints.
+  main API's /login, /validate, /users and /log/submit endpoints.
 """
 
 from __future__ import annotations
@@ -91,6 +91,8 @@ class FakeApiState:
     login_calls: int = 0
     # Set to an HTTP status to make /validate fail with it (e.g. 500).
     validate_status: int | None = None
+    # user_ids posted to /log/submit, in order.
+    log: list[int] = field(default_factory=list)
 
 
 class FakeApi:
@@ -107,6 +109,10 @@ class FakeApi:
 class Login(BaseModel):
     username: str
     password: str
+
+
+class LogEntry(BaseModel):
+    user_id: int
 
 
 def _build_fake_api(state: FakeApiState):
@@ -145,6 +151,12 @@ def _build_fake_api(state: FakeApiState):
         if user_id not in state.users:
             raise HTTPException(404, "User not found")
         return {"id": user_id, **state.users[user_id]}
+
+    @app.post("/api/v1/log/submit", dependencies=[Depends(require_token)])
+    def submit_log(body: LogEntry):
+        state.log.append(body.user_id)
+        return {"event_id": len(state.log), "user_id": body.user_id,
+                "timestamp": "2026-01-01T00:00:00Z"}
 
     @app.get("/photos/{name}")
     def photo(name: str):

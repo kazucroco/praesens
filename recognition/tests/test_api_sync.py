@@ -84,3 +84,21 @@ def test_logs_in_later_if_the_api_was_down_at_first(fake_api, dead_api_url):
     api.api_url = fake_api.url  # the main API "comes up"
     assert api.users() == {}
     assert fake_api.state.login_calls == 1
+
+
+def test_submit_log(api, fake_api):
+    entry = api.submit_log("2")
+    assert fake_api.state.log == [2]
+    assert entry["user_id"] == 2
+
+
+def test_submit_log_logs_in_again_after_a_rejected_token(api, fake_api):
+    api.headers["Authorization"] = "Bearer stale-token"
+    api.submit_log(2)
+    assert fake_api.state.log == [2]
+    assert fake_api.state.login_calls == 2
+
+
+def test_submit_log_main_api_down_is_an_os_error(dead_api_url):
+    with pytest.raises(OSError):
+        ApiClient(dead_api_url).submit_log(2)

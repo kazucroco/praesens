@@ -13,6 +13,7 @@ Settings come from PRAESENS_* environment variables (see praesens_face/config.py
 
 import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Depends
@@ -20,7 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from praesens_face import EnrollmentError, FaceEngine, build_router
+from praesens_face import EnrollmentError, FaceEngine, GuestEvent, build_router
 from praesens_face.api_sync import ApiClient
 from praesens_face.router import check_token
 
@@ -34,6 +35,30 @@ api = ApiClient(engine.settings.api_url, engine.settings.photo_root)
 
 def _test_auth_headers(credentials: HTTPAuthorizationCredentials = Depends(security)):
     check_token(engine.settings.api_url, credentials.credentials)
+
+
+# Activity log: each confirmed arrival is written to the main API's log.
+# Listeners run on the camera thread, so the HTTP call goes to a worker thread
+# to keep frames flowing while the main API is slow or down.
+_log_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="activity-log")
+
+
+def log_arrival(event: GuestEvent) -> None:
+    """Engine listener: queue a log entry for a confirmed match. "review"
+    (possible match) events only show a popup, so a lookalike never ends up
+    in the log, which can't be edited."""
+    if event.status == "match":
+        _log_pool.submit(_submit_log, event.guest_id)
+
+
+def _submit_log(guest_id: str) -> None:
+    try:
+        api.submit_log(guest_id)
+    except (OSError, ValueError) as e:  # requests errors are OSErrors
+        log.warning("could not add guest %s to the activity log: %s", guest_id, e)
+
+
+engine.add_listener(log_arrival)
 
 
 def sync_all() -> dict:
@@ -56,6 +81,7 @@ async def lifespan(app: FastAPI):
             log.warning("could not reach the main API at %s: %s", api.api_url, e)
     yield
     await engine.shutdown()
+    _log_pool.shutdown(wait=False)
 
 
 app = FastAPI(title="Praesens recognition", lifespan=lifespan)
