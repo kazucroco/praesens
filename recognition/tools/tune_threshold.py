@@ -63,6 +63,11 @@ def main() -> None:
         if not gdir.is_dir():
             continue
         true_id = None if gdir.name == "unknown" else gdir.name
+        if true_id is not None and true_id not in engine.gallery:
+            # Their enrollment photo was rejected, so these probes would count
+            # as misses that no threshold could fix. Leave them out.
+            print(f"not scoring probes of {true_id}: not enrolled")
+            continue
         for p in images(gdir):
             img = decode_image(p.read_bytes())
             faces = [f for f in engine.embedder.detect(img) if f.det_score >= settings.min_det_score]
