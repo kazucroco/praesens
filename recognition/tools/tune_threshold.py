@@ -63,6 +63,11 @@ def main() -> None:
         if not gdir.is_dir():
             continue
         true_id = None if gdir.name == "unknown" else gdir.name
+        if true_id is not None and true_id not in engine.gallery:
+            # Their enrollment photo was rejected, so these probes would count
+            # as misses that no threshold could fix. Leave them out.
+            print(f"not scoring probes of {true_id}: not enrolled")
+            continue
         for p in images(gdir):
             img = decode_image(p.read_bytes())
             faces = [f for f in engine.embedder.detect(img) if f.det_score >= settings.min_det_score]
@@ -102,6 +107,10 @@ def main() -> None:
         print(f"impostor scores: n={len(im)} max={max(im):.3f} median={np.median(im):.3f}")
     if not impostor:
         print("WARNING: no probes/unknown photos, so FAR only counts wrong-guest matches.")
+
+    tar, far = rates(settings.match_threshold)
+    print(f"\nat the configured match_threshold {settings.match_threshold}: TAR {tar:.1%}, FAR {far:.1%} "
+          f"({len(genuine)} enrolled probes, {len(impostor)} unregistered probes)")
 
     print("\nthreshold    TAR     FAR")
     for t in np.arange(0.20, 0.71, 0.05):

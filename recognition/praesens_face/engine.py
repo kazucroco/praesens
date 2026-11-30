@@ -227,11 +227,15 @@ class FaceEngine:
                 events.append(GuestEvent("guest_detected", g, r.status, r.score, r.bbox, now))
             # A guest is "in view" while confidently matched, and for
             # presence_seconds after, so a missed frame doesn't flicker it.
-            for g, r in seen.items():
-                if r.status == "match":
-                    self._last_seen[g] = now
+            # Guests matched in this frame always count; others only while
+            # their last match is less than presence_seconds old. (Comparing
+            # timestamps alone breaks on Windows, where two frames processed
+            # back to back can get the same time.time() value.)
+            matched_now = {g for g, r in seen.items() if r.status == "match"}
+            for g in matched_now:
+                self._last_seen[g] = now
             self._last_seen = {g: t for g, t in self._last_seen.items()
-                               if now - t <= s.presence_seconds}
+                               if g in matched_now or now - t < s.presence_seconds}
             presence_changed = self._set_present(frozenset(self._last_seen))
         for e in events:
             self._emit(e)

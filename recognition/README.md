@@ -28,7 +28,16 @@ fastapi run recognition/server.py --port 8001
 
 The first start downloads buffalo_l (~280 MB) to `~/.insightface`. Then open http://localhost:8001/docs. Without a GPU, set `PRAESENS_CTX_ID=-1`.
 
-Run the tests with `pytest recognition/tests` (from the repo root, after `pip install -r recognition/requirements.txt`). They need no GPU, webcam, model download or running main API: a fake embedder stands in for InsightFace, a short generated video file stands in for the webcam, and `tests/conftest.py` starts a small fake of the main API's `/login`, `/validate` and `/users` endpoints on a free local port. `tests/test_real_model.py` is the one exception: it runs only when `insightface` is installed and downloads buffalo_l on first run.
+Run the tests with `pytest recognition/tests` (from the repo root, after `pip install -r recognition/requirements.txt`). They need no GPU, webcam, model download or running main API: a fake embedder stands in for InsightFace, a short generated video file stands in for the webcam, and `tests/conftest.py` starts a small fake of the main API's `/login`, `/validate` and `/users` endpoints on a free local port. `tests/test_real_model.py` is the exception: it runs only when `insightface` is installed, downloads buffalo_l on first run, and checks recognition and identification time with the real model.
+
+### Testing for the report
+
+| What | Command | Needs |
+|---|---|---|
+| Results summary (date, environment, pass/fail/skip per file) | `python tools/test_report.py` (repo root) | writes `test-results/<date>_<machine>.md` |
+| End-to-end: enroll, recognize, delete, confirm the photo and face data are gone | `pytest tests/test_e2e.py` | the full stack running, like `tests/test_db_api.py` |
+| Accuracy on public photos (LFW) | `python recognition/tools/make_lfw_dataset.py lfw-dataset` then `python recognition/tools/tune_threshold.py lfw-dataset` | the real model; scikit-learn to download LFW |
+| Live field trials with the camera: accuracy, unregistered people, false matches, identification time vs NFR-01/NFR-02 | `python recognition/tools/field_trial.py run ...` then `... report` | the real model, the webcam and volunteers (see the script's docstring) |
 
 **Run it with one worker** (the default for `fastapi run`). Each worker would load its own model, hold its own gallery and fight over the webcam.
 

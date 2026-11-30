@@ -41,3 +41,23 @@ def test_enroll_from_crop_then_find_in_group_photo(engine):
     others = sorted((r.score for r in results if r.status != "match"), reverse=True)
     print("self score:", round(matched[0].score, 3), "best stranger score:", round(others[0], 3))
     assert others[0] < engine.settings.review_threshold
+
+
+def test_identification_time_on_group_photo(engine):
+    """NFR-01 budget check for the model alone: detect, embed and match all
+    six faces in the sample photo, well under the 1000 ms end-to-end target.
+    (tools/field_trial.py measures the full camera-to-notification time.)"""
+    import time
+
+    from insightface.data import get_image
+
+    group = get_image("t1")
+    engine.identify(group)  # warm-up
+    times = []
+    for _ in range(10):
+        t0 = time.perf_counter()
+        engine.identify(group)
+        times.append((time.perf_counter() - t0) * 1000)
+    times.sort()
+    print(f"identify on 6 faces: median {times[5]:.0f} ms, max {times[-1]:.0f} ms")
+    assert times[-1] < 1000
