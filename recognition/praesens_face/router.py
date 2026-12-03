@@ -165,7 +165,12 @@ def build_router(engine: FaceEngine, prefix: str = "/faces") -> APIRouter:
 
     @r.websocket("/events")
     async def events(ws: WebSocket) -> None:
-        await ws.accept()
+        # Browsers can't set an Authorization header on a WebSocket, so the
+        # dashboard sends its token as subprotocols ["bearer", <token>]. A
+        # browser drops the connection unless the server answers with one of
+        # the subprotocols it offered, so echo "bearer" back when it's there.
+        offered = ws.scope.get("subprotocols") or []
+        await ws.accept(subprotocol="bearer" if "bearer" in offered else None)
         q = engine.subscribe()
         await ws.send_json(engine.presence())
         try:
