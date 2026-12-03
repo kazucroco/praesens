@@ -110,10 +110,8 @@
   .guest .id { color: var(--muted); font-size: 12px; font-weight: 400; }
   .guest .bio { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .guest .status { display: flex; gap: 6px; align-items: center; flex: none; }
-  .guest img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: var(--bg); flex: none; }
   @media (max-width: 520px) {
     .guest { flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
-    .guest img { width: 44px; height: 44px; }
     .guest button.small { padding: 4px 8px; }
     .guest .pill { padding: 3px 8px; font-size: 12px; }
     .guest .who { flex-basis: 100%; }
@@ -635,11 +633,8 @@ function guestCard(g) {
   }
   card.append(status);
 
-  const img = el("img");
-  img.alt = `${g.first_name} ${g.last_name}`;
-  img.loading = "lazy";
-  loadAuthenticatedImage(img, `${API}users/${g.id}/photo`);
-  card.append(img);
+  // No photo in the list: it would be re-downloaded on every 15-second
+  // refresh. The photo appears in the popup when the guest is recognized.
 
   const del = el("button", "small danger", "Checkout");
   del.type = "button";
