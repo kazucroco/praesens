@@ -293,6 +293,7 @@ async function loadAuthenticatedImage(imgElement, url) {
 const photoCache = new Map();  // guest id -> Promise<blob URL>
 
 function guestPhoto(id) {
+  id = Number(id);  // popup events send the id as text, the guest list as a number
   if (!photoCache.has(id)) {
     const p = fetch(`${API}users/${id}/photo`, { headers: getAuthHeaders() })
       .then((res) => {
@@ -849,6 +850,8 @@ async function showPopup(event) {
   const card = el("div", event.status === "review" ? "popup review" : "popup");
   const img = el("img");
   img.alt = `${g.first_name} ${g.last_name}`;
+  img.style.visibility = "hidden";  // no broken-image icon while it loads
+  img.onload = () => { img.style.visibility = ""; };
   photo.then((url) => { img.src = url; }).catch(console.error);
   card.append(img);
 
