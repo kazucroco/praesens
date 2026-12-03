@@ -288,6 +288,24 @@ async function loadAuthenticatedImage(imgElement, url) {
   }
 }
 
+// Guest photos, fetched once per guest id and kept as blob URLs, so a popup
+// can show the face right away instead of downloading it when the guest arrives.
+const photoCache = new Map();  // guest id -> Promise<blob URL>
+
+function guestPhoto(id) {
+  if (!photoCache.has(id)) {
+    const p = fetch(`${API}users/${id}/photo`, { headers: getAuthHeaders() })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to load image: ${res.status}`);
+        return res.blob();
+      })
+      .then((blob) => URL.createObjectURL(blob));
+    p.catch(() => photoCache.delete(id));  // try again on the next refresh
+    photoCache.set(id, p);
+  }
+  return photoCache.get(id);
+}
+
 // ---- Login Handling ----
 
 $("login-toggle-btn").onclick = () => {
@@ -580,6 +598,16 @@ async function refresh() {
   enrolled = new Set(recog.enrolled);
   recognitionOnline = recog.online;
 
+  // Preload photos for popups; forget guests that were checked out.
+  const ids = new Set(guests.map((g) => g.id));
+  for (const [id, p] of photoCache) {
+    if (!ids.has(id)) {
+      photoCache.delete(id);
+      p.then(URL.revokeObjectURL, () => {});
+    }
+  }
+  guests.forEach((g) => guestPhoto(g.id).catch(() => {}));
+
   const pill = $("recog-status");
   if (recognitionOnline) {
     pill.className = "pill ok";
@@ -813,6 +841,7 @@ function presenceClass(id) {
 }
 
 async function showPopup(event) {
+  const photo = guestPhoto(event.guest_id);  // usually already loaded
   const res = await fetch(`${API}users/${event.guest_id}`, { headers: getAuthHeaders() });
   if (!res.ok) return;  
   const g = await res.json();
@@ -820,7 +849,7 @@ async function showPopup(event) {
   const card = el("div", event.status === "review" ? "popup review" : "popup");
   const img = el("img");
   img.alt = `${g.first_name} ${g.last_name}`;
-  loadAuthenticatedImage(img, `${API}users/${g.id}/photo`);
+  photo.then((url) => { img.src = url; }).catch(console.error);
   card.append(img);
 
   const info = el("div", "info");
