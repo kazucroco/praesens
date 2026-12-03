@@ -36,8 +36,13 @@ services:
     depends_on:
       - praesens_db
     environment:
+        # MUST BE CHANGED IF RECOGNITION IS RUNNING OUTSIDE OF A CONTAINER
+        # Should probably be: http://host.docker.internal:8001
+        PRAESENS_RECOGNITION_URL: http://praesens_recognition:8001
         DB_HOST: praesens_db
         <<: *common-env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   praesens_recognition:
     container_name: praesens_recognition
