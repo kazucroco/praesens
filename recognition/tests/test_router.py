@@ -220,6 +220,14 @@ def test_events_websocket(client, eng, emb):
     assert wait_until_no_ws_clients(eng)
 
 
+def test_events_websocket_echoes_bearer_subprotocol(client):
+    # The dashboard connects with subprotocols ["bearer", token]; browsers
+    # close the socket unless the server picks one of them.
+    with client.websocket_connect("/faces/events", subprotocols=["bearer", "tok"]) as ws:
+        assert ws.accepted_subprotocol == "bearer"
+        assert ws.receive_json()["type"] == "presence"
+
+
 def test_events_reach_every_client(client, eng, emb):
     eng.enroll("42", [emb.scene(1, [face(ALICE)])])
     with client.websocket_connect("/faces/events") as a, client.websocket_connect("/faces/events") as b:
