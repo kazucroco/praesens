@@ -35,6 +35,7 @@ One of the containers, `praesens_recognition`, will not work properly on Windows
 Depending on the system, your hostname may or may not already be defined in an environment variable called `HOSTNAME`. If not, you will need to define this as it's necessary for communication between the application components and SSL.
 
 **Necessary configuration changes**
+
 In `compose.yml`, navigate to the following sections and make these changes:
 
 **`x-common-env:`**
@@ -43,9 +44,11 @@ If an environment variable called `HOSTNAME` is not defined by your host, then s
 **`praesens_db_api: environment: PRAESENS_RECOGNITION_URL`** must be changed to point to your host machine. By default, it is set to `http://praesens_recognition:8001`, which will not resolve if the `praesens_recognition` container is not running. If you are using Docker for the other containers, set it to `http://host.docker.internal:8001`.
 
 **Start the containers**
+
 Finally, to start all other containers from the compose file, run `docker compose up -d --build praesens_db praesens_db_api praesens_proxy`.
 
 **Recognition Server**
+
 First, navigate to the repository root (the folder with `compose.yml`. Running the server from a different directory can cause issues with the image folder structure. 
 - Create a Python virtual environment and activate it. 
 	- If you do not know how to do this, please read [Python's documentation](https://docs.python.org/3/library/venv.html).
@@ -66,8 +69,10 @@ Access the Praesens dashboard by going to `https://{HOSTNAME}.local:8443` in you
 
 ### Dashboard Troubleshooting
 **Certificate issues**
+
 You may need to manually import Caddy as a certificate authority into your browser / device if the dashboard is not playing nicely. To get a copy of the certificate, on the server machine, run `docker cp praesens_proxy:/data/caddy/pki/authorities/local/root.crt .`
 This will copy Caddy's certificate to the directory you ran the command from. Then, from the web browser you wish to access the dashboard from, you should be able to manually import a certificate from a file. The process varies per-browser, so it is best to check the documentation for your browser.
 
 **Bad DNS resolution**
+
 In some network environments, `hostname.local` will not properly resolve. If this happens, you may need to manually figure out the local IPv4 address of the server machine on your network, then create an entry in your local `hosts` file.
